@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+from PIL import Image
+
 BUTTONS = ("UP", "DOWN", "LEFT", "RIGHT", "CENTER", "A", "B")
 ATTRIBUTES = ("button_U", "button_D", "button_L", "button_R", "button_C", "button_A", "button_B")
 
@@ -24,6 +26,7 @@ class Hardware:
                  swap_vertical=False, swap_horizontal=False):
         self._owner = None
         self._closed = False
+        self._blank_frame = None
         try:
             Joystick = _joystick_class()
             self._owner = Joystick.__new__(Joystick)
@@ -40,6 +43,9 @@ class Hardware:
                     self.joystick.button_R, self.joystick.button_L)
             if (self.joystick.disp.width, self.joystick.disp.height) != (240, 240):
                 raise ValueError("Expected a 240x240 LCD")
+            blank = Image.new("RGB", (self.width, self.height))
+            self._owner.disp.image(blank)
+            self._blank_frame = blank
         except BaseException:
             self.close()
             raise
@@ -81,6 +87,11 @@ class Hardware:
         if backlight is not None:
             try:
                 backlight.value = False
+            except Exception as exc:
+                errors.append(exc)
+        if self._blank_frame is not None:
+            try:
+                owner.disp.image(self._blank_frame)
             except Exception as exc:
                 errors.append(exc)
         for attr in list(ATTRIBUTES) + ["backlight", "cs_pin", "dc_pin", "reset_pin", "spi"]:
