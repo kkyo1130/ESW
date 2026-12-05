@@ -93,7 +93,8 @@ class DifficultyTests(unittest.TestCase):
                 comms = Repair.start(Fault.COMMS, special, 0, rng, level)
                 scale = (1, .9, .8)[level - 1]
                 self.assertEqual((oxygen.duration, power.duration, comms.duration),
-                                 (7 * scale, 5 * scale, 7 * scale))
+                                 (config.OXYGEN_DURATION * scale, config.POWER_DURATION * scale,
+                                  config.COMMS_DURATION * scale))
                 self.assertEqual(oxygen.goal, (16 if special else 12) + level - 1)
                 self.assertEqual(len(comms.sequence), (6 if special else 4) + level - 1)
                 self.assertAlmostEqual(power.target[1] - power.target[0],

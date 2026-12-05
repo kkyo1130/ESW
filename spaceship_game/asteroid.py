@@ -49,7 +49,7 @@ class Defense:
     approach_paused_until: float = 0.0
     _pending_spawn: tuple[int, bool] | None = field(default=None, init=False, repr=False)
 
-    def update(self, dt, dx, dy, firing, level, rng):
+    def update(self, dt, dx, dy, firing, level, rng, *, allow_spawn=True):
         previous_clock = self.clock
         self.clock += dt
         left, top, right, bottom = config.AIM_BOUNDS
@@ -69,7 +69,7 @@ class Defense:
         collision = len(active) != len(self.asteroids)
         self.asteroids = active
         stage = level - 1
-        if (self.clock >= max(self.next_asteroid_at, self.approach_paused_until)
+        if (allow_spawn and self.clock >= max(self.next_asteroid_at, self.approach_paused_until)
                 and len(active) < config.ASTEROID_LIMITS[stage]):
             self._spawn(stage, rng)
 

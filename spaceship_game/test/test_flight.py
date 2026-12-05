@@ -155,7 +155,6 @@ class FlightTests(unittest.TestCase):
         for now, expected in ((1, Fault.OXYGEN), (2, Fault.POWER), (3, Fault.OXYGEN)):
             state.screen = GameState.COCKPIT
             state.next_fault_at = now
-            state.defense.asteroids.append(Asteroid(80, 100, 10, 10))
             state.defense.bursts.append((80, 100, now))
             with patch.object(state.rng, "choice", side_effect=lambda options: options[0]):
                 state.update(now, pressed={"A"})
@@ -163,6 +162,35 @@ class FlightTests(unittest.TestCase):
             self.assertFalse(state.defense.asteroids)
             self.assertFalse(state.defense.bursts)
             self.assertIsNone(state.defense.laser)
+
+    def test_fault_waits_for_last_asteroid_and_suspends_spawn(self):
+        state = start_flight()
+        defense = state.defense
+        defense.next_asteroid_at = 1
+        defense.asteroids = [Asteroid(120, 92, 8, 10), Asteroid(120, 92, 9, 10)]
+        with patch.object(state.rng, "choice", return_value=Fault.OXYGEN) as choose:
+            state.update(1)
+            self.assertEqual((state.screen, len(defense.asteroids)), (GameState.COCKPIT, 2))
+            self.assertIsNone(state.fault)
+            state.update(1.1, pressed={"A"})
+            self.assertEqual((state.screen, len(defense.asteroids)), (GameState.COCKPIT, 1))
+            state.update(1.5, pressed={"A"})
+            self.assertEqual((state.screen, len(defense.asteroids)), (GameState.WARNING, 0))
+            self.assertEqual(defense.destroyed, 2)
+            self.assertEqual(state.screen_started_at, 1.5)
+            choose.assert_called_once()
+
+    def test_fault_waits_for_last_impact_effect_without_replacing_asteroid(self):
+        state = start_flight()
+        defense = state.defense
+        defense.asteroids = [Asteroid(80, 100, 1.1, 10)]
+        state.update(1)
+        state.update(1.11)
+        self.assertEqual((state.screen, state.health, len(defense.asteroids)),
+                         (GameState.COCKPIT, 2, 0))
+        state.update(1.11 + config.IMPACT_FLASH_DURATION + .01)
+        self.assertEqual((state.screen, state.health, len(defense.asteroids)),
+                         (GameState.WARNING, 2, 0))
 
     def test_collision_shakes_scene_without_moving_hud(self):
         state = start_flight()
@@ -282,7 +310,7 @@ class FlightTests(unittest.TestCase):
             target_middle = sum(repair.target) / 2
             self.assertTrue(repair.update(10 + target_middle * config.POWER_PERIOD / 2, {"A"}))
             self.assertFalse(repair.update(10, {"A"}))
-            self.assertEqual(repair.duration, 5)
+            self.assertEqual(repair.duration, config.POWER_DURATION)
             self.assertFalse(repair.update(15, ()))
 
     def test_comms_normal_and_special_directions_and_wrong_input(self):
@@ -294,7 +322,7 @@ class FlightTests(unittest.TestCase):
             for index, direction in enumerate(repair.sequence):
                 result = repair.update(index + 1, {direction})
                 self.assertEqual(result, True if index + 1 == length else None)
-            self.assertEqual(repair.duration, 7)
+            self.assertEqual(repair.duration, config.COMMS_DURATION)
             self.assertFalse(repair.update(7, ()))
 
     def test_power_and_comms_timeout_costs_one_health(self):

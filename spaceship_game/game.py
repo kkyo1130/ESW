@@ -146,20 +146,21 @@ class FlightState:
             self.health = health
 
     def _update_defense(self, now, dt, dx, dy, firing):
-        if self.defense.update(dt, dx, dy, firing, self.level, self.rng):
+        fault_due = self.elapsed >= self.next_fault_at
+        if self.defense.update(dt, dx, dy, firing, self.level, self.rng,
+                               allow_spawn=not fault_due):
             self._set_health(self.health - 1, now)
             if self.health == 0:
                 self.failure_reason = "ASTEROID IMPACT"
                 self._enter(GameState.GAME_OVER, now)
                 return
-        if self.elapsed >= self.next_fault_at:
+        if (fault_due and not self.defense.asteroids
+                and self.defense.clock >= self.defense.flash_until):
             self.fault = self.rng.choice(tuple(fault for fault in Fault if fault != self.last_fault))
             self.last_fault = self.fault
             self.special = self.rng.random() < config.SPECIAL_CHANCE
-            self.defense.asteroids.clear()
             self.defense.bursts.clear()
             self.defense.laser = None
-            self.defense.flash_until = 0.0
             self._enter(GameState.WARNING, now)
 
     def _finish_repair(self, success, now):

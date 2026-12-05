@@ -80,7 +80,7 @@ class TravelAndAsteroidTests(unittest.TestCase):
         state.update(7.99, pressed={"A"})
         self.assertIs(state.screen, GameState.REPAIR)
         self.assertEqual(state.repair.started_at, 7.99)
-        self.assertAlmostEqual(state.repair.duration, 5.6)
+        self.assertAlmostEqual(state.repair.duration, config.OXYGEN_DURATION * .8)
         self.assertIsNone(state.travel_deadline)
         state.update(8.01)
         self.assertIs(state.screen, GameState.REPAIR)

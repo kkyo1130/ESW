@@ -130,8 +130,6 @@ class FlightArtTests(unittest.TestCase):
             with self.subTest(fault=fault):
                 state = FlightState(started_at=0, fault_interval=(1, 1))
                 state.update(0, pressed={"A"})
-                rock = Asteroid(80, 90, 1.1, 10)
-                state.defense.asteroids.append(rock)
                 with patch.object(state.rng, "choice", return_value=fault) as choose, \
                      patch.object(state.rng, "random", return_value=1.0):
                     state.update(1)
@@ -145,8 +143,8 @@ class FlightArtTests(unittest.TestCase):
                     self.assertNotEqual(first.getpixel((0, 100)), dim.getpixel((0, 100)))
                     state.update(start + 1.49, pressed={"A"})
                     self.assertEqual(state.screen, GameState.WARNING)
-                    self.assertEqual((state.elapsed, state.defense.clock, rock.age, state.health),
-                                     (1, 1, 1, 3))
+                    self.assertEqual((state.elapsed, state.defense.clock, state.health),
+                                     (1, 1, 3))
                     self.assertEqual(state.screen_started_at, start)
                     state.update(start + config.WARNING_DURATION)
                     self.assertEqual(state.screen, GameState.INTERIOR)
