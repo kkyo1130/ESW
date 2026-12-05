@@ -53,14 +53,14 @@ class FlightArtTests(unittest.TestCase):
                 (folder / "large_hp3.png").unlink()
                 frame = screens.draw_screen(state, 0)
                 self.assertEqual(frame.getpixel((110, 101)), full.getpixel((radius, radius))[:3])
-                self.assertEqual(frame.getpixel((110 - radius, 101)), (165, 42, 42))
+                self.assertEqual(frame.getpixel((112 - radius, 99)), (165, 42, 42))
                 state.update(0, pressed={"A"})
                 flashed = flight_art.asteroid_sprite(2, radius, True)
                 self.assertEqual(flashed.size, full.size)
                 self.assertEqual(flashed.getchannel("A").tobytes(), full.getchannel("A").tobytes())
                 frame = screens.draw_screen(state, 0)
-                self.assertEqual(frame.getpixel((110 - radius, 101)),
-                                 flashed.getpixel((0, radius))[:3])
+                self.assertEqual(frame.getpixel((112 - radius, 99)),
+                                 flashed.getpixel((2, radius - 2))[:3])
                 state.update(config.LASER_COOLDOWN, pressed={"A"})
                 self.assertEqual(rock.health, 1)
                 after_flash = config.LASER_COOLDOWN + config.ASTEROID_HIT_FLASH + .01

@@ -272,8 +272,11 @@ def _draw_crosshair(image, defense):
     layer = image.copy()
     draw = ImageDraw.Draw(layer)
     x, y = round(defense.aim_x), round(defense.aim_y)
+    inner = config.CROSSHAIR_INNER_RADIUS
+    outer = config.CROSSHAIR_OUTER_RADIUS
     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        draw.line((x + dx * 3, y + dy * 3, x + dx * 7, y + dy * 7), fill="#73dfff")
+        draw.line((x + dx * inner, y + dy * inner, x + dx * outer, y + dy * outer),
+                  fill="#73dfff")
     image.paste(layer, (0, 0), WINDOW_MASK)
 
 

@@ -135,6 +135,16 @@ class FlightTests(unittest.TestCase):
         self.assertIsNotNone(defense.laser)
         self.assertEqual(defense.asteroids, [second])
 
+    def test_laser_aim_margin_extends_rock_radius(self):
+        for gap, expected in ((config.LASER_AIM_MARGIN, 1),
+                              (config.LASER_AIM_MARGIN + .01, 0)):
+            with self.subTest(gap=gap):
+                rock = Asteroid(120, 92, 4, 10)
+                defense = Defense(aim_x=rock.x + rock.radius + gap, aim_y=rock.y,
+                                  next_asteroid_at=99, asteroids=[rock])
+                defense.update(0, 0, 0, True, 1, random.Random(8))
+                self.assertEqual(defense.destroyed, expected)
+
     def test_asteroid_collision_immunity_and_game_over(self):
         state = start_flight(fault_interval=(30, 30))
         state.defense.next_asteroid_at = 99
@@ -155,7 +165,7 @@ class FlightTests(unittest.TestCase):
         for now, expected in ((1, Fault.OXYGEN), (2, Fault.POWER), (3, Fault.OXYGEN)):
             state.screen = GameState.COCKPIT
             state.next_fault_at = now
-            state.defense.bursts.append((80, 100, now))
+            state.defense.bursts.append((80, 100, now - .1))
             with patch.object(state.rng, "choice", side_effect=lambda options: options[0]):
                 state.update(now, pressed={"A"})
             self.assertEqual((state.screen, state.fault), (GameState.WARNING, expected))
@@ -175,9 +185,14 @@ class FlightTests(unittest.TestCase):
             state.update(1.1, pressed={"A"})
             self.assertEqual((state.screen, len(defense.asteroids)), (GameState.COCKPIT, 1))
             state.update(1.5, pressed={"A"})
-            self.assertEqual((state.screen, len(defense.asteroids)), (GameState.WARNING, 0))
+            self.assertEqual((state.screen, len(defense.asteroids)), (GameState.COCKPIT, 0))
             self.assertEqual(defense.destroyed, 2)
-            self.assertEqual(state.screen_started_at, 1.5)
+            self.assertEqual(draw_screen(state, 1.5).getpixel((120, 130)), (185, 255, 241))
+            warning_at = 1.5 + config.LASER_FLASH_DURATION + .01
+            state.update(warning_at, held={"A"})
+            self.assertEqual((state.screen, len(defense.asteroids)), (GameState.WARNING, 0))
+            self.assertIsNone(defense.laser)
+            self.assertEqual(state.screen_started_at, warning_at)
             choose.assert_called_once()
 
     def test_fault_waits_for_last_impact_effect_without_replacing_asteroid(self):

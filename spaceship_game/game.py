@@ -156,6 +156,10 @@ class FlightState:
                 return
         if (fault_due and not self.defense.asteroids
                 and self.defense.clock >= self.defense.flash_until):
+            laser = self.defense.laser
+            bursts = self.defense.bursts
+            if laser is not None and bursts and laser[2] == bursts[-1][2]:
+                return
             self.fault = self.rng.choice(tuple(fault for fault in Fault if fault != self.last_fault))
             self.last_fault = self.fault
             self.special = self.rng.random() < config.SPECIAL_CHANCE

@@ -99,8 +99,10 @@ class Defense:
             candidate = Asteroid(
                 rng.uniform(left + x_margin, right - x_margin),
                 rng.uniform(top + y_top, bottom - y_bottom),
-                rng.uniform(*config.ASTEROID_TRAVEL_TIMES[stage]) / speed,
-                rng.uniform(9, 15) * size, drift_x=rng.uniform(-4, 4), drift_y=rng.uniform(1, 3),
+                rng.uniform(*config.ASTEROID_TRAVEL_TIMES[stage])
+                * config.ASTEROID_IMPACT_TIME_SCALE / speed,
+                rng.uniform(9, 15) * size * config.ASTEROID_IMPACT_RADIUS_SCALE,
+                drift_x=rng.uniform(-4, 4), drift_y=rng.uniform(1, 3),
                 max_health=config.LARGE_ASTEROID_HEALTH[stage] if large else 1)
             if all(self._has_clearance(candidate, rock) for rock in self.asteroids):
                 self.asteroids.append(candidate)
@@ -126,7 +128,8 @@ class Defense:
         self.next_shot_at = self.clock + config.LASER_COOLDOWN
         hits = [rock for rock in self.asteroids
                 if rock.age < rock.travel_time and
-                (rock.x - self.aim_x) ** 2 + (rock.y - self.aim_y) ** 2 <= rock.radius ** 2]
+                (rock.x - self.aim_x) ** 2 + (rock.y - self.aim_y) ** 2
+                <= (rock.radius + config.LASER_AIM_MARGIN) ** 2]
         if hits:
             rock = max(hits, key=lambda target: target.age / target.travel_time)
             rock.health -= 1
