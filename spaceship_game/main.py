@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 if __package__:
-    from . import config, interior_art, menu_art, repair_art
+    from . import config, interior_art, menu_art, repair_art, success_art
     from .flight_art import load_asteroid_art, load_flight_art
     from .game import FlightState, GameState, FLIGHT_DURATION
     from .hardware import Hardware, BUTTONS, ATTRIBUTES
@@ -14,6 +14,7 @@ else:
     import interior_art
     import menu_art
     import repair_art
+    import success_art
     from flight_art import load_asteroid_art, load_flight_art
     from game import FlightState, GameState, FLIGHT_DURATION
     from hardware import Hardware, BUTTONS, ATTRIBUTES
@@ -50,6 +51,7 @@ def run(hardware, duration=FLIGHT_DURATION, fault_interval=None):
         interior_art.ASSET_ROOT, interior_art.load_interior_art, None, config.INTERIOR_MAP_SIZE)
     repair_signature = repair_art.refresh_asset_cache(
         repair_art.ASSET_ROOT, repair_art.load_repair_art, None)
+    success_art.load_success_art()
     frame_period = 1 / config.FRAME_RATE
     next_frame = state.started_at
     joystick = hardware.joystick
@@ -57,6 +59,7 @@ def run(hardware, duration=FLIGHT_DURATION, fault_interval=None):
                if name != "B"}
     held = {name for name, button in buttons.items() if not button.value}
     blocked = held.intersection({"A"})
+    success_final_drawn = False
     while True:
         if not joystick.button_B.value:
             return
@@ -66,6 +69,7 @@ def run(hardware, duration=FLIGHT_DURATION, fault_interval=None):
         previous = state.screen
         state.update(now, current - held - blocked, current - blocked)
         if previous != state.screen:
+            success_final_drawn = False
             blocked.update(current.intersection({"A"}))
             if state.screen == GameState.INTERIOR:
                 interior_signature = repair_art.refresh_asset_cache(
@@ -76,10 +80,13 @@ def run(hardware, duration=FLIGHT_DURATION, fault_interval=None):
                     repair_art.ASSET_ROOT, repair_art.load_repair_art, repair_signature)
         held = current
 
-        static = state.screen == GameState.SUCCESS
-        if state.screen != displayed or (not static and now >= next_frame):
+        success_finished = (state.screen == GameState.SUCCESS
+                            and now - state.screen_started_at >= success_art.RESULTS_AT)
+        if (state.screen != displayed or (success_finished and not success_final_drawn)
+                or (not success_final_drawn and now >= next_frame)):
             hardware.show(draw_screen(state, now))
             displayed = state.screen
+            success_final_drawn = success_finished
             next_frame = max(now + frame_period, time.monotonic())
         time.sleep(config.INPUT_POLL)
 

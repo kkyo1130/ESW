@@ -10,7 +10,7 @@ if __package__:
     from .interior import VIEW_SIZE
     from .game import GameState
     from .interior_art import draw_interior_view
-    from . import menu_art
+    from . import menu_art, success_art
     from .minigames import Fault
     from . import repair_art
 else:
@@ -20,6 +20,7 @@ else:
     from game import GameState
     from interior_art import draw_interior_view
     import menu_art
+    import success_art
     from minigames import Fault
     import repair_art
 
@@ -69,10 +70,38 @@ def _text(draw, xy, text, size=12, fill="white", centered=False, stroke_width=0)
               stroke_width=stroke_width, stroke_fill="#200a15")
 
 
-def _heart(draw, x, y):
-    draw.ellipse((x, y, x + 6, y + 6), fill="#ff607a")
-    draw.ellipse((x + 5, y, x + 11, y + 6), fill="#ff607a")
-    draw.polygon(((x, y + 3), (x + 11, y + 3), (x + 6, y + 12)), fill="#ff607a")
+HEART_ROWS = (
+    ".###....###.", "#####..#####", "############", "############", "############",
+    ".##########.", ".##########.", "..########..", "...######...", "....####....",
+    ".....##.....", ".....##.....", "......#.....",
+)
+HEART_MASK = Image.new("L", (12, 13))
+HEART_MASK.putdata([255 if cell == "#" else 0 for row in HEART_ROWS for cell in row])
+HEALTH_LOSS_FLASH = .30
+HEALTH_GAIN_FILL = .45
+HEALTH_GAIN_NOTICE = .80
+
+
+def _draw_hearts(image, state, x, y, now):
+    previous, changed_at = state.health_change or (state.health, now)
+    age = now - changed_at
+    gaining = previous < state.health and 0 <= age < HEALTH_GAIN_NOTICE
+    losing = previous > state.health and 0 <= age < HEALTH_LOSS_FLASH
+    for index in range(state.max_health):
+        left = x + index * 15
+        color = "#ff607a" if index < state.health else "#39455f"
+        if losing and state.health <= index < previous and int(age * 20) % 2 == 0:
+            color = "#fff0e7"
+        if gaining and previous <= index < state.health:
+            image.paste("#39455f", (left, y, left + 12, y + 13), HEART_MASK)
+            top = 13 - min(13, round(13 * age / HEALTH_GAIN_FILL))
+            if top < 13:
+                mask = HEART_MASK.crop((0, top, 12, 13))
+                flash = "#ffd5db" if int(age * 15) % 2 == 0 else color
+                image.paste(flash, (left, y + top, left + 12, y + 13), mask)
+        else:
+            image.paste(color, (left, y, left + 12, y + 13), HEART_MASK)
+    return gaining
 
 
 def ship_position(progress):
@@ -89,13 +118,14 @@ def format_remaining(seconds):
     return f"{minutes:02d}:{seconds:02d}"
 
 
-def draw_hud(state):
+def draw_hud(state, now=None):
+    now = state.last_update_at if now is None else now
     image = Image.new("RGB", (WIDTH, HUD_HEIGHT), "#101a30")
     draw = ImageDraw.Draw(image)
     _text(draw, (8, 5), f"남은 시간 {format_remaining(state.remaining_seconds)}", size=13)
     _text(draw, (112, 6), f"단계 {state.level}", size=12, fill="#9dd8ff")
-    for index in range(min(state.health, state.max_health)):
-        _heart(draw, 155 + index * 15, 5)
+    if _draw_hearts(image, state, 155, 5, now):
+        _text(draw, (192, 18), "HP +1", size=8, fill="#ffd5db", centered=True)
     draw.line((26, 33, 213, 33), fill="#405672")
 
     draw.ellipse((8, 24, 26, 42), fill="#247ed1", outline="#83d4ff")
@@ -292,7 +322,7 @@ def draw_cockpit(state, now):
         if flash_remaining > 0 and (flash_remaining >= 0.16 or flash_remaining <= 0.08):
             ImageDraw.Draw(image).rectangle((1, HUD_HEIGHT, 238, 220),
                                             outline="#ff576b", width=4)
-    image.paste(draw_hud(state), (0, 0))
+    image.paste(draw_hud(state, now), (0, 0))
     if warning:
         _draw_fault_warning(image, state, now)
     else:
@@ -317,7 +347,7 @@ def draw_interior(state, now):
     image.paste(draw_interior_view(state.walker, state.fault, now, view_size,
                                    limited_vision=critical),
                 (0, HUD_HEIGHT + strip_height))
-    image.paste(draw_hud(state), (0, 0))
+    image.paste(draw_hud(state, now), (0, 0))
     draw = ImageDraw.Draw(image)
     station = INTERIOR_STATION_NAMES[state.fault]
     if strip_height:
@@ -479,7 +509,7 @@ def _draw_comms(draw, repair, now, outcome, age):
 
 def _draw_repair_console(state, now):
     image = repair_art.load_repair_art()[state.fault].copy()
-    image.paste(draw_hud(state), (0, 0))
+    image.paste(draw_hud(state, now), (0, 0))
     draw = ImageDraw.Draw(image)
     repair = state.repair
     outcome = bool(state.repair_success) if state.screen == GameState.RESULT else None
@@ -584,6 +614,28 @@ def _draw_failure_menu(state, now):
     return image
 
 
+def _draw_success_menu(state, now):
+    age = max(0, now - state.screen_started_at)
+    image = success_art.draw_landing(age)
+    if age < success_art.RESULTS_AT:
+        return image
+    ImageDraw.Draw(image, "RGBA").rectangle((25, 170, 214, 225),
+                                            fill=(8, 20, 35, 220),
+                                            outline=(105, 153, 172, 200))
+    draw = ImageDraw.Draw(image)
+    _text(draw, (120, 23), "MISSION COMPLETE", size=23, centered=True, fill="#d8fff4",
+          stroke_width=1)
+    _text(draw, (41, 176), "남은 체력", size=11, fill="#c5d9ec")
+    _draw_hearts(image, state, 111, 174, now)
+    _text(draw, (65, 195), f"소행성 격파 {state.defense.destroyed}", size=11,
+          fill="#d8eef2", centered=True)
+    _text(draw, (175, 195), f"수리 성공 {state.repairs_completed}", size=11,
+          fill="#d8eef2", centered=True)
+    _text(draw, (65, 213), "A: 재시작", size=12, centered=True, fill=menu_art.START_ACCENT)
+    _text(draw, (175, 213), "B: 종료", size=12, centered=True, fill="#c5d9ec")
+    return image
+
+
 def draw_screen(state, now):
     screen = state.screen
     if screen == GameState.TITLE:
@@ -599,15 +651,4 @@ def draw_screen(state, now):
     if screen in (GameState.REPAIR, GameState.RESULT):
         return _draw_repair_console(state, now)
 
-    image = Image.new("RGB", (WIDTH, HEIGHT), "#101a30")
-    image.paste(draw_hud(state), (0, 0))
-    draw = ImageDraw.Draw(image)
-    _text(draw, (120, 66), "임무 완료", size=20, centered=True, fill="#77e1aa")
-    lines = ((103, f"달 도착  |  남은 체력 {state.health}", 14),
-             (129, f"격파한 소행성  {state.defense.destroyed}", 13),
-             (152, f"수리 성공  {state.repairs_completed}", 13),
-             (189, "A: 다시 시작", 17))
-    for y, label, size in lines:
-        _text(draw, (120, y), label, size=size, centered=True)
-    _text(draw, (120, 226), "B: 종료", size=10, fill="#c5d9ec", centered=True)
-    return image
+    return _draw_success_menu(state, now)

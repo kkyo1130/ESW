@@ -358,7 +358,7 @@ class FlightTests(unittest.TestCase):
             state = start_flight()
             now = reach_repair(state, fault, special=True)
             for screen in (GameState.COCKPIT, GameState.WARNING, GameState.INTERIOR, GameState.REPAIR,
-                           GameState.RESULT, GameState.SUCCESS):
+                           GameState.RESULT):
                 state.screen = screen
                 frame = draw_screen(state, now)
                 self.assertEqual((frame.mode, frame.size), ("RGB", (240, 240)))

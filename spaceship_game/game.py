@@ -37,6 +37,7 @@ class FlightState:
     rng: random.Random = field(default_factory=random.Random, repr=False)
     health: int = field(default=config.START_HEALTH, init=False)
     max_health: int = field(default=config.MAX_HEALTH, init=False)
+    health_change: tuple[int, float] | None = field(default=None, init=False)
     elapsed: float = field(default=0.0, init=False)
     screen: GameState = field(default=GameState.TITLE, init=False)
     fault: Fault | None = field(default=None, init=False)
@@ -139,9 +140,14 @@ class FlightState:
             dy /= math.sqrt(2)
         self._update_defense(now, dt, dx, dy, "A" in held or "A" in pressed)
 
+    def _set_health(self, health, now):
+        if self.health != health:
+            self.health_change = (self.health, now)
+            self.health = health
+
     def _update_defense(self, now, dt, dx, dy, firing):
         if self.defense.update(dt, dx, dy, firing, self.level, self.rng):
-            self.health -= 1
+            self._set_health(self.health - 1, now)
             if self.health == 0:
                 self.failure_reason = "ASTEROID IMPACT"
                 self._enter(GameState.GAME_OVER, now)
@@ -162,9 +168,9 @@ class FlightState:
         if success:
             self.repairs_completed += 1
             if self.special:
-                self.health = min(self.max_health, self.health + 1)
+                self._set_health(min(self.max_health, self.health + 1), now)
         else:
-            self.health -= 1
+            self._set_health(self.health - 1, now)
             if self.health == 0:
                 self.failure_reason = ("TRAVEL TIMEOUT" if self.travel_timed_out
                                        else self.fault.title(self.special))
