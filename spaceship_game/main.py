@@ -1,4 +1,5 @@
 import argparse
+from contextlib import nullcontext
 import math
 import time
 from pathlib import Path
@@ -8,6 +9,7 @@ if __package__:
     from .flight_art import load_asteroid_art, load_flight_art
     from .game import FlightState, GameState, FLIGHT_DURATION
     from .hardware import Hardware, BUTTONS, ATTRIBUTES
+    from .recording import Mp4Recorder
     from .screens import draw_screen, load_background
 else:
     import config
@@ -18,6 +20,7 @@ else:
     from flight_art import load_asteroid_art, load_flight_art
     from game import FlightState, GameState, FLIGHT_DURATION
     from hardware import Hardware, BUTTONS, ATTRIBUTES
+    from recording import Mp4Recorder
     from screens import draw_screen, load_background
 
 
@@ -36,11 +39,16 @@ def fault_seconds(value):
     return interval
 
 
-def run(hardware, duration=FLIGHT_DURATION, fault_interval=None):
+def run(hardware, duration=FLIGHT_DURATION, fault_interval=None, recorder=None):
+    def show(frame):
+        hardware.show(frame)
+        if recorder is not None:
+            recorder.capture(frame)
+
     print(f"[GAME] Entry point: {Path(__file__).resolve()}", flush=True)
     menu_art.load_menu_art()
     state = FlightState(duration=duration, fault_interval=fault_interval)
-    hardware.show(draw_screen(state, state.started_at))
+    show(draw_screen(state, state.started_at))
     displayed = state.screen
     load_background()
     load_background(2)
@@ -84,7 +92,7 @@ def run(hardware, duration=FLIGHT_DURATION, fault_interval=None):
                             and now - state.screen_started_at >= success_art.RESULTS_AT)
         if (state.screen != displayed or (success_finished and not success_final_drawn)
                 or (not success_final_drawn and now >= next_frame)):
-            hardware.show(draw_screen(state, now))
+            show(draw_screen(state, now))
             displayed = state.screen
             success_final_drawn = success_finished
             next_frame = max(now + frame_period, time.monotonic())
@@ -97,6 +105,8 @@ def main():
                         metavar="SECONDS", help=f"Flight duration (default: {FLIGHT_DURATION:g})")
     parser.add_argument("--test-fault-interval", type=fault_seconds, metavar="SECONDS",
                         help="Fixed fault interval for testing (default: varies by level)")
+    parser.add_argument("--record", type=Path, metavar="OUTPUT.mp4",
+                        help="Record the LCD game frames to an MP4 file")
     parser.add_argument("--rotation", type=int, choices=(0, 90, 180, 270), default=180)
     parser.add_argument("--y-offset", type=int, choices=range(81), default=80)
     parser.add_argument("--no-cs", action="store_true")
@@ -111,7 +121,10 @@ def main():
         fault_interval = None
         if args.test_fault_interval is not None:
             fault_interval = (args.test_fault_interval, args.test_fault_interval)
-        run(hardware, args.test_duration, fault_interval)
+        recording = (nullcontext() if args.record is None else
+                     Mp4Recorder(args.record, config.FRAME_RATE, (hardware.width, hardware.height)))
+        with recording as recorder:
+            run(hardware, args.test_duration, fault_interval, recorder)
     except KeyboardInterrupt:
         pass
     finally:
